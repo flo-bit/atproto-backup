@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ink Drop</title>
+<meta name="theme-color" content="#f1eee8">
+<link rel="icon" type="image/png" href="icons/192.png" >
+  <script type="module" crossorigin src="./assets/index-DQi3_j5q.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/dist-BD91r3g6.js">
+  <link rel="modulepreload" crossorigin href="./assets/definitions-BdWVgBTV.js">
+  <link rel="modulepreload" crossorigin href="./assets/CanvasPool-BX65oU_7.js">
+  <link rel="modulepreload" crossorigin href="./assets/canvasUtils-D73EtCZu.js">
+  <link rel="modulepreload" crossorigin href="./assets/defaultFilter.vert-DylBz2qA.js">
+  <link rel="modulepreload" crossorigin href="./assets/RenderTargetSystem-z1voMiq2.js">
+  <link rel="modulepreload" crossorigin href="./assets/getTextureBatchBindGroup-B-9NzJ_z.js">
+  <link rel="modulepreload" crossorigin href="./assets/CanvasRenderer-Byg9g0x7.js">
+  <link rel="modulepreload" crossorigin href="./assets/getTexelRangeRects-u7V7xKYi.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-Btuf1eYY.css">
+</head>
+<body>
+</body>
+</html>
