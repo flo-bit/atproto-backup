@@ -1,0 +1,101 @@
+@font-face {
+  font-family: "Figtree";
+  src: url("assets/figtree.woff2") format("woff2");
+  font-weight: 300 900;
+}
+:root {
+  color-scheme: light dark;
+  --bg: #fafafa;
+  --fg: #18181b;
+  --muted: #71717a;
+  --die: #ffffff;
+  --pip: #18181b;
+  --edge: #e4e4e7;
+  --accent: #e11d48;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #18181b;
+    --fg: #fafafa;
+    --muted: #a1a1aa;
+    --die: #27272a;
+    --pip: #fafafa;
+    --edge: #3f3f46;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Figtree", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+main {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 24px;
+  padding: 24px;
+}
+#roll {
+  display: flex;
+  gap: 20px;
+  border: 0;
+  background: none;
+  padding: 8px;
+  cursor: pointer;
+  border-radius: 24px;
+}
+#roll:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.die {
+  width: min(28vw, 112px);
+  aspect-ratio: 1;
+  background: var(--die);
+  border: 1px solid var(--edge);
+  border-radius: 22%;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.08);
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  padding: 14%;
+}
+.die[hidden] { display: none; }
+.die i {
+  width: 72%;
+  aspect-ratio: 1;
+  margin: auto;
+  border-radius: 50%;
+  background: var(--pip);
+}
+.die i.red { background: var(--accent); }
+.rolling .die { animation: shake 0.45s ease-out; }
+@keyframes shake {
+  0% { transform: rotate(0) scale(1); }
+  30% { transform: rotate(-14deg) scale(0.92); }
+  60% { transform: rotate(10deg) scale(1.04); }
+  100% { transform: rotate(0) scale(1); }
+}
+#total {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-height: 1.2em;
+}
+#total.hint { font-weight: 500; font-size: 17px; color: var(--muted); }
+#count { display: flex; gap: 6px; }
+#count button {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  width: 40px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+#count button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+@media (prefers-reduced-motion: reduce) { .rolling .die { animation: none; } }

@@ -1,0 +1,68 @@
+// Which of the nine cells hold a pip, for each face.
+const PIPS = {
+  1: [4],
+  2: [2, 6],
+  3: [2, 4, 6],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+};
+
+const dice = [document.getElementById('a'), document.getElementById('b')];
+const total = document.getElementById('total');
+const roll = document.getElementById('roll');
+let count = 2;
+
+function draw(die, face) {
+  die.replaceChildren();
+  for (let cell = 0; cell < 9; cell++) {
+    const spot = document.createElement('span');
+    spot.style.display = 'grid';
+    if (PIPS[face].includes(cell)) {
+      const pip = document.createElement('i');
+      if (face === 1) pip.className = 'red';
+      spot.append(pip);
+    }
+    die.append(spot);
+  }
+  die.setAttribute('aria-label', String(face));
+}
+
+function show(faces) {
+  dice.forEach((die, i) => {
+    die.hidden = i >= count;
+    if (i < count) draw(die, faces[i]);
+  });
+}
+
+function rollDice() {
+  const faces = dice.map(() => 1 + Math.floor(Math.random() * 6));
+  roll.classList.remove('rolling');
+  void roll.offsetWidth;
+  roll.classList.add('rolling');
+  show(faces);
+  const sum = faces.slice(0, count).reduce((a, b) => a + b, 0);
+  total.classList.remove('hint');
+  total.textContent = count === 1 ? String(sum) : `${faces[0]} + ${faces[1]} = ${sum}`;
+}
+
+roll.addEventListener('click', rollDice);
+document.addEventListener('keydown', (event) => {
+  if (event.key === ' ' || event.key === 'Enter') {
+    if (document.activeElement === roll) return;
+    event.preventDefault();
+    rollDice();
+  }
+});
+document.querySelectorAll('#count button').forEach((button) => {
+  button.addEventListener('click', () => {
+    count = Number(button.dataset.n);
+    document.querySelectorAll('#count button').forEach((b) => b.classList.toggle('on', b === button));
+    show([6, 3]);
+    total.className = 'hint';
+    total.textContent = 'Tap to roll';
+  });
+});
+
+total.className = 'hint';
+show([6, 3]);

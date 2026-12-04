@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dice</title>
+<link rel="icon" href="icons/192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <button id="roll" aria-label="Roll the dice">
+    <div class="die" id="a"></div>
+    <div class="die" id="b"></div>
+  </button>
+  <p id="total" aria-live="polite">Tap to roll</p>
+  <div id="count">
+    <button data-n="1" aria-label="One die">1</button>
+    <button data-n="2" aria-label="Two dice" class="on">2</button>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
