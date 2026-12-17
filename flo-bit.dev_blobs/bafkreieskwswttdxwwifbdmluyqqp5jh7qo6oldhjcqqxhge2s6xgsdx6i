@@ -1,0 +1,176 @@
+const $ = (s) => document.querySelector(s);
+$('main').innerHTML =
+  `<div class="row spread"><button class="primary" id="play">▶ Play</button><label class="row"><input type="range" min="50" max="200" value="108" id="bpm" aria-label="Tempo"><output for="bpm">108</output> BPM</label><button id="clear">Clear</button></div><section id="beat"></section><div class="row spread"><select aria-label="Synth voice"><option value="triangle">Triangle</option><option value="sine">Sine</option><option value="sawtooth">Saw</option><option value="square">Square</option></select><div class="row"><button id="down" aria-label="Lower octave">−</button><span id="oct"></span><button id="up" aria-label="Higher octave">+</button></div></div><section id="keys"></section>`;
+let ctx,
+  bus,
+  noise,
+  clock,
+  step,
+  next,
+  octave = 4;
+function audio() {
+  if (!ctx) {
+    ctx = new AudioContext();
+    bus = ctx.createGain();
+    bus.gain.value = 0.45;
+    bus.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  if (ctx.state !== 'running') ctx.resume();
+}
+function drum(i, t) {
+  const amp = ctx.createGain(),
+    dur = [0.38, 0.19, 0.075, 0.32][i];
+  amp.connect(bus);
+  amp.gain.setValueAtTime([1, 0.6, 0.35, 0.55][i], t);
+  amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  let src;
+  if (i === 0 || i === 3) {
+    src = ctx.createOscillator();
+    src.frequency.setValueAtTime(i ? 355 : 170, t);
+    src.frequency.exponentialRampToValueAtTime(i ? 130 : 44, t + 0.12);
+    src.connect(amp);
+  } else {
+    src = ctx.createBufferSource();
+    src.buffer = noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = i === 1 ? 'bandpass' : 'highpass';
+    filter.frequency.value = i === 1 ? 1450 : 6500;
+    src.connect(filter).connect(amp);
+  }
+  src.start(t);
+  src.stop(t + dur);
+}
+const rows = ['Kick', 'Snare', 'Hat', 'Tom'].map((name, i) => {
+  const pad = document.createElement('button');
+  pad.textContent = name;
+  pad.onclick = () => {
+    audio();
+    drum(i, ctx.currentTime);
+  };
+  $('#beat').append(pad);
+  return Array.from({ length: 16 }, (_, j) => {
+    const cell = document.createElement('button');
+    cell.setAttribute('aria-label', `${name} ${j + 1}`);
+    cell.ariaPressed = String([[0, 6, 8, 11], [4, 12], [2, 6, 10, 14], [15]][i].includes(j));
+    cell.onclick = () => {
+      cell.ariaPressed = String(cell.ariaPressed !== 'true');
+      if (cell.ariaPressed === 'true') {
+        audio();
+        drum(i, ctx.currentTime);
+      }
+    };
+    $('#beat').append(cell);
+    return cell;
+  });
+});
+$('#clear').onclick = () => rows.flat().forEach((b) => (b.ariaPressed = 'false'));
+$('#bpm').oninput = (e) => ($('output').value = e.target.value);
+function tick() {
+  if (next < ctx.currentTime - 0.1) next = ctx.currentTime;
+  while (next < ctx.currentTime + 0.04) {
+    rows.forEach((row, i) => {
+      if (row[step].ariaPressed === 'true') drum(i, next);
+      row[(step + 15) % 16].classList.remove('now');
+      row[step].classList.add('now');
+    });
+    step = (step + 1) % 16;
+    next += 15 / Number($('#bpm').value);
+  }
+}
+function stop() {
+  clearInterval(clock);
+  clock = null;
+  $('#play').textContent = '▶ Play';
+  rows.flat().forEach((b) => b.classList.remove('now'));
+}
+$('#play').onclick = () => {
+  if (clock) return stop();
+  audio();
+  next = ctx.currentTime;
+  step = 0;
+  tick();
+  clock = setInterval(tick, 20);
+  $('#play').textContent = '■ Stop';
+};
+function shift(n) {
+  octave += n;
+  $('#oct').textContent = 'Oct ' + octave;
+  $('#down').disabled = octave === 2;
+  $('#up').disabled = octave === 6;
+}
+$('#down').onclick = () => shift(-1);
+$('#up').onclick = () => shift(1);
+shift(0);
+const voices = new Map(),
+  letters = 'awsedftgyhujk';
+let white = 0;
+function release(id) {
+  const v = voices.get(id);
+  if (!v) return;
+  voices.delete(id);
+  const t = ctx.currentTime;
+  v.amp.gain.cancelScheduledValues(t);
+  v.amp.gain.setTargetAtTime(0, t, 0.045);
+  v.osc.stop(t + 0.3);
+  if (![...voices.values()].some((a) => a.key === v.key)) v.key.classList.remove('held');
+}
+const keys = 'C C♯ D D♯ E F F♯ G G♯ A A♯ B C'.split(' ').map((note, i) => {
+  const key = document.createElement('button');
+  key.textContent = letters[i].toUpperCase();
+  key.setAttribute('aria-label', note + ' (' + letters[i] + ')');
+  if (note.length > 1) {
+    key.className = 'black';
+    key.style.left = white * 12.5 + '%';
+  } else white++;
+  $('#keys').append(key);
+  function press(id) {
+    if (voices.has(id)) return;
+    audio();
+    const osc = ctx.createOscillator(),
+      amp = ctx.createGain();
+    osc.type = $('select').value;
+    osc.frequency.value = 261.625565 * 2 ** (octave - 4 + i / 12);
+    amp.gain.value = 0;
+    amp.gain.setTargetAtTime(0.25, ctx.currentTime, 0.009);
+    osc.connect(amp).connect(bus);
+    osc.start();
+    voices.set(id, { key, osc, amp });
+    key.classList.add('held');
+  }
+  key.onpointerdown = (e) => {
+    key.setPointerCapture(e.pointerId);
+    press(e.pointerId);
+  };
+  key.onlostpointercapture = (e) => release(e.pointerId);
+  key.onclick = (e) => {
+    if (!e.detail) {
+      const id = Symbol();
+      press(id);
+      setTimeout(() => release(id), 300);
+    }
+  };
+  return press;
+});
+onkeydown = (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches('select')) return;
+  const i = letters.indexOf(e.key.toLowerCase());
+  if (i >= 0 && !e.repeat) keys[i](e.code);
+};
+onkeyup = (e) => release(e.code);
+onblur = () => [...voices.keys()].forEach(release);
+function silence() {
+  stop();
+  onblur();
+  ctx?.suspend();
+}
+document.onvisibilitychange = () => {
+  if (document.hidden) silence();
+};
+onpagehide = () => {
+  silence();
+  ctx?.close();
+  ctx = null;
+};

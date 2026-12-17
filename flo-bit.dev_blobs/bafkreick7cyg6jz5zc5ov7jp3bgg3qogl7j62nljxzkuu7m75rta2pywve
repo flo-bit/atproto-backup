@@ -1,0 +1,208 @@
+const $ = (s) => document.querySelector(s);
+const science = ['DEG', 'sin', 'cos', 'tan', 'π', '√', 'x²', 'xʸ', 'log', 'ln'],
+  normal = [
+    'AC',
+    '±',
+    '%',
+    '÷',
+    '7',
+    '8',
+    '9',
+    '×',
+    '4',
+    '5',
+    '6',
+    '−',
+    '1',
+    '2',
+    '3',
+    '+',
+    '0',
+    '.',
+    '⌫',
+    '=',
+  ];
+const buttons = (keys) =>
+  keys.map((k) => `<button ${k === '=' ? 'class="primary"' : ''}>${k}</button>`).join('');
+$('main').innerHTML =
+  `<section><div class="row spread"><button id="fx" aria-pressed="false">ƒx</button><button id="history">History</button></div><div id="screen"><small></small><output aria-live="polite"></output></div><div id="science" hidden>${buttons(science)}</div><div id="pad">${buttons(normal)}</div></section><aside><div class="row spread"><b>History</b><button id="clear">Clear</button><button id="close">Done</button></div><div id="list"></div></aside>`;
+let tokens = [],
+  entry = '0',
+  fresh = false,
+  degrees = true,
+  caption = '',
+  records = [];
+const priority = { '+': 1, '−': 1, '×': 2, '÷': 2, xʸ: 3 };
+function format(x) {
+  if (!Number.isFinite(x)) throw Error();
+  return String(+x.toPrecision(13));
+}
+function show() {
+  const txt = entry || tokens.at(-2) || '0';
+  $('output').textContent = txt;
+  $('output').style.fontSize =
+    `min(58px,${(Math.min(360, $('#screen').clientWidth) * 1.58) / Math.max(1, txt.length)}px)`;
+  $('small').textContent = caption || tokens.join(' ').replaceAll('xʸ', '^');
+  $('small').scrollLeft = $('small').scrollWidth;
+}
+function reset() {
+  tokens = [];
+  entry = '0';
+  fresh = false;
+  caption = '';
+}
+function record(label, value) {
+  records.unshift([label, value]);
+  records.length = Math.min(60, records.length);
+  historyView();
+}
+function historyView() {
+  const el = $('#list');
+  el.textContent = records.length ? '' : 'No calculations yet';
+  $('#clear').disabled = !records.length;
+  for (const [label, value] of records) {
+    const b = document.createElement('button'),
+      text = document.createElement('small');
+    text.textContent = label;
+    b.append(text, value);
+    b.onclick = () => {
+      if (entry === 'Error') reset();
+      entry = value;
+      caption = '';
+      fresh = true;
+      $('aside').classList.remove('open');
+      show();
+    };
+    el.append(b);
+  }
+}
+// Collapse powers right to left, then products and sums left to right.
+function solve(items) {
+  for (let p = 3; p > 0; p--) {
+    for (let i = p === 3 ? items.length - 2 : 1; i > 0 && i < items.length; i += p === 3 ? -2 : 2) {
+      const op = items[i];
+      if (priority[op] !== p) continue;
+      const a = Number(items[i - 1]),
+        b = Number(items[i + 1]),
+        v = { '+': () => a + b, '−': () => a - b, '×': () => a * b, '÷': () => a / b, xʸ: () => a ** b }[
+          op
+        ]();
+      if (!Number.isFinite(v)) throw Error();
+      items.splice(i - 1, 3, v);
+      if (p !== 3) i -= 2;
+    }
+  }
+  return format(Number(items[0]));
+}
+function input(k) {
+  if (k === 'DEG' || k === 'RAD') {
+    degrees = !degrees;
+    $('#science button').textContent = degrees ? 'DEG' : 'RAD';
+    return;
+  }
+  if (entry === 'Error' || k === 'AC') reset();
+  caption = '';
+  if (/^[0-9.]$/.test(k)) {
+    if (fresh) entry = '';
+    fresh = false;
+    if (k === '.' && !entry.includes('.')) entry = (entry || '0') + '.';
+    else if (k !== '.' && entry.length < 15) entry = entry.replace(/^(-?)0$/, '$1') + k;
+  } else if (k === '⌫') {
+    if (fresh) entry = '0';
+    else if (!entry) {
+      tokens.pop();
+      entry = tokens.pop() || '0';
+    } else entry = entry.slice(0, -1).replace(/^-$|^$/, '0');
+    fresh = false;
+  } else if (k === '−' && !entry) {
+    entry = '-0';
+  } else if (Object.hasOwn(priority, k)) {
+    if (entry) tokens.push(entry, k);
+    else tokens[tokens.length - 1] = k;
+    entry = '';
+    fresh = false;
+  } else if (k === '=') {
+    if (!tokens.length || !entry) return;
+    const items = [...tokens, entry];
+    caption = items.join(' ').replaceAll('xʸ', '^') + ' =';
+    entry = solve(items);
+    tokens = [];
+    fresh = true;
+    record(caption, entry);
+  } else if (k === '±') {
+    entry = entry.startsWith('-') ? entry.slice(1) : '-' + (entry || '0');
+  } else if (k !== 'AC') {
+    if (!entry && k !== 'π') return;
+    const x = Number(entry),
+      a = degrees ? (x * Math.PI) / 180 : x;
+    const f = {
+      π: () => Math.PI,
+      '√': () => Math.sqrt(x),
+      'x²': () => x * x,
+      log: () => Math.log10(x),
+      ln: () => Math.log(x),
+      sin: () => Math.sin(a),
+      cos: () => Math.cos(a),
+      tan: () => (Math.abs(Math.cos(a)) < 1e-14 ? NaN : Math.tan(a)),
+      '%': () => x / 100,
+    };
+    const v = f[k]();
+    const label =
+      k === 'π'
+        ? k
+        : k === 'x²'
+          ? `(${entry})²`
+          : `${k}(${entry}${degrees && ['sin', 'cos', 'tan'].includes(k) ? '°' : ''})`;
+    entry = format(['sin', 'cos', 'tan'].includes(k) && Math.abs(v) < 1e-15 ? 0 : v);
+    fresh = true;
+    if (!tokens.length) caption = label;
+    if (k !== 'π') record(label, entry);
+  }
+  show();
+}
+function run(k) {
+  try {
+    input(k);
+  } catch {
+    reset();
+    entry = 'Error';
+    show();
+  }
+}
+for (const el of [$('#science'), $('#pad')])
+  el.onclick = (e) => {
+    if (e.target.matches('button')) run(e.target.textContent);
+  };
+$('#fx').onclick = () => {
+  $('#science').hidden = !$('#science').hidden;
+  $('#fx').ariaPressed = String(!$('#science').hidden);
+};
+$('#history').onclick = () => $('aside').classList.add('open');
+$('#close').onclick = () => $('aside').classList.remove('open');
+$('#clear').onclick = () => {
+  records = [];
+  historyView();
+};
+onkeydown = (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && $('aside').classList.contains('open')) return $('#close').click();
+  const k =
+    {
+      '*': '×',
+      '/': '÷',
+      '-': '−',
+      '^': 'xʸ',
+      Enter: '=',
+      Escape: 'AC',
+      Backspace: '⌫',
+      ',': '.',
+      p: 'π',
+    }[e.key] || e.key;
+  if (normal.includes(k) || science.includes(k)) {
+    e.preventDefault();
+    run(k);
+  }
+};
+onresize = show;
+historyView();
+show();

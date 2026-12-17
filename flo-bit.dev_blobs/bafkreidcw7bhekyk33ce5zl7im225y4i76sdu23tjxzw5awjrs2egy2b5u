@@ -1,0 +1,212 @@
+// Land mask derived from Natural Earth 1:50m physical land (public domain).
+const cities = [
+  ['London', 51.51, -0.13, 'Europe/London'],
+  ['Amsterdam', 52.37, 4.9, 'Europe/Amsterdam'],
+  ['Berlin', 52.52, 13.4, 'Europe/Berlin'],
+  ['Cairo', 30.04, 31.24, 'Africa/Cairo'],
+  ['Cape Town', -33.92, 18.42, 'Africa/Johannesburg'],
+  ['Dubai', 25.2, 55.27, 'Asia/Dubai'],
+  ['Hong Kong', 22.32, 114.17, 'Asia/Hong_Kong'],
+  ['Honolulu', 21.31, -157.86, 'Pacific/Honolulu'],
+  ['Lagos', 6.52, 3.38, 'Africa/Lagos'],
+  ['Los Angeles', 34.05, -118.24, 'America/Los_Angeles'],
+  ['Mexico City', 19.43, -99.13, 'America/Mexico_City'],
+  ['Mumbai', 19.08, 72.88, 'Asia/Kolkata'],
+  ['Nairobi', -1.29, 36.82, 'Africa/Nairobi'],
+  ['New York', 40.71, -74.01, 'America/New_York'],
+  ['Paris', 48.86, 2.35, 'Europe/Paris'],
+  ['Rio de Janeiro', -22.91, -43.17, 'America/Sao_Paulo'],
+  ['Singapore', 1.35, 103.82, 'Asia/Singapore'],
+  ['Sydney', -33.87, 151.21, 'Australia/Sydney'],
+  ['Tokyo', 35.68, 139.69, 'Asia/Tokyo'],
+  ['Toronto', 43.65, -79.38, 'America/Toronto'],
+];
+const $ = (s) => document.querySelector(s);
+$('main').innerHTML =
+  `<canvas aria-label="Earth. Drag or use arrow keys to rotate, plus and minus to zoom." tabindex="0"></canvas><header class="row spread"><select aria-label="City">${cities.map((c) => `<option>${c[0]}</option>`).join('')}</select><div><time></time><small></small></div></header><footer class="row spread"><button id="center">Locate city</button><div class="row"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div></footer>`;
+const canvas = $('canvas'),
+  g = canvas.getContext('2d'),
+  rad = Math.PI / 180,
+  { sin, cos, asin, atan2, sqrt, min, max } = Math;
+let lat = 25 * rad,
+  lon = 10 * rad,
+  zoom = 1,
+  mask,
+  frame,
+  drag,
+  city = cities[0];
+function time() {
+  const now = new Date(),
+    timeZone = city[3];
+  $('time').textContent = now.toLocaleTimeString('en-GB', { timeZone });
+  $('small').textContent = now.toLocaleDateString('en-GB', {
+    timeZone,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+}
+time();
+setInterval(time, 1000);
+// Approximate solar declination and equation of time using fractional year.
+function sunlight() {
+  const now = new Date(),
+    minutes = now.getUTCHours() * 60 + now.getUTCMinutes(),
+    a = ((2 * Math.PI) / 365) * ((now - Date.UTC(now.getUTCFullYear(), 0, 1)) / 86400000 - 0.5);
+  const eq =
+    229.18 *
+    (0.000075 + 0.001868 * cos(a) - 0.032077 * sin(a) - 0.014615 * cos(2 * a) - 0.040849 * sin(2 * a));
+  return [
+    (180 - (minutes + eq) / 4) * rad,
+    0.006918 -
+      0.399912 * cos(a) +
+      0.070257 * sin(a) -
+      0.006758 * cos(2 * a) +
+      0.000907 * sin(2 * a) -
+      0.002697 * cos(3 * a) +
+      0.00148 * sin(3 * a),
+  ];
+}
+function redraw() {
+  if (!frame) frame = requestAnimationFrame(draw);
+}
+function draw() {
+  frame = 0;
+  if (!mask) return;
+  const scale = min(devicePixelRatio, drag ? 1 : 2, 1200 / max(innerWidth, innerHeight)),
+    w = (canvas.width = Math.round(innerWidth * scale)),
+    h = (canvas.height = Math.round(innerHeight * scale)),
+    r = zoom * min(w * 0.466, h * 0.38),
+    img = g.createImageData(w, h),
+    pixels = img.data;
+  const [slon, slat] = sunlight(),
+    s = sin(lat),
+    c = cos(lat),
+    ss = sin(slat),
+    sc = cos(slat),
+    sunX = sc * sin(slon - lon),
+    sunY = ss * c - sc * cos(slon - lon) * s,
+    sunZ = ss * s + sc * cos(slon - lon) * c;
+  for (let j = 0; j < h; j++) {
+    const y = (h / 2 - j) / r;
+    for (let i = 0; i < w; i++) {
+      const x = (i - w / 2) / r,
+        z2 = 1 - x * x - y * y;
+      if (z2 < 0) continue;
+      const z = sqrt(z2),
+        v = asin(max(-1, min(1, y * c + z * s))),
+        u = atan2(x, z * c - y * s) + lon;
+      const land =
+        mask[
+          4 *
+            (min(2047, Math.floor((0.5 - v / Math.PI) * 2048)) * 4096 +
+              (Math.floor((0.5 + u / (Math.PI * 2)) * 4096) & 4095))
+        ] / 255;
+      const dot = x * sunX + y * sunY + z * sunZ,
+        light = max(0, min(1, (dot + 0.12) * 5)) * (0.56 + 0.44 * max(0, dot)),
+        rim = 70 * (1 - z) ** 3,
+        grid =
+          Math.abs(u / rad - Math.round(u / rad / 15) * 15) < 0.11 ||
+          Math.abs(v / rad - Math.round(v / rad / 15) * 15) < 0.11
+            ? 12
+            : 0,
+        k = 4 * (j * w + i);
+      pixels[k] = 10 + land * 36 + (20 + land * 155) * light + rim + grid;
+      pixels[k + 1] = 26 + land * 39 + (77 + land * 86) * light + rim + grid;
+      pixels[k + 2] = 56 + land * 35 + (107 + land * 22) * light + rim + grid;
+      pixels[k + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  g.shadowColor = '#508aff';
+  g.shadowBlur = 12 * scale;
+  g.strokeStyle = '#8ccaffaa';
+  g.lineWidth = scale;
+  g.beginPath();
+  g.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+  g.stroke();
+  g.shadowBlur = 0;
+  const a = city[1] * rad,
+    b = city[2] * rad - lon;
+  if (s * sin(a) + c * cos(a) * cos(b) > 0) {
+    const x = w / 2 + r * cos(a) * sin(b),
+      y = h / 2 - r * (c * sin(a) - s * cos(a) * cos(b));
+    g.beginPath();
+    g.arc(x, y, 5 * scale, 0, Math.PI * 2);
+    g.fillStyle = '#ffcb59';
+    g.strokeStyle = '#131b2f';
+    g.lineWidth = 2 * scale;
+    g.stroke();
+    g.fill();
+    g.font = `600 ${14 * scale}px system-ui`;
+    g.textAlign = x > w * 0.65 ? 'right' : 'left';
+    const tx = x + (x > w * 0.65 ? -10 : 10) * scale;
+    g.strokeText(city[0], tx, y + 5 * scale);
+    g.fillStyle = 'white';
+    g.fillText(city[0], tx, y + 5 * scale);
+  }
+}
+const image = new Image();
+image.onload = () => {
+  canvas.width = 4096;
+  canvas.height = 2048;
+  g.drawImage(image, 0, 0);
+  mask = g.getImageData(0, 0, 4096, 2048).data;
+  redraw();
+};
+image.src = 'land.png';
+onresize = redraw;
+setInterval(redraw, 30000);
+function locate() {
+  city = cities[$('select').selectedIndex];
+  lat = city[1] * rad;
+  lon = city[2] * rad;
+  time();
+  redraw();
+}
+$('select').onchange = locate;
+$('#center').onclick = locate;
+function move(dx, dy) {
+  lon += dx;
+  lat = max(-90 * rad, min(90 * rad, lat + dy));
+  redraw();
+}
+canvas.onpointerdown = (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  drag = e;
+};
+canvas.onpointermove = (e) => {
+  if (drag?.pointerId !== e.pointerId) return;
+  const d = 2.6 / (min(innerWidth, innerHeight) * zoom);
+  move((drag.clientX - e.clientX) * d, (e.clientY - drag.clientY) * d);
+  drag = e;
+};
+canvas.onlostpointercapture = () => {
+  drag = null;
+  redraw();
+};
+function magnify(f) {
+  zoom = min(6, max(0.65, zoom * f));
+  redraw();
+}
+$('#in').onclick = () => magnify(1.3);
+$('#out').onclick = () => magnify(1 / 1.3);
+canvas.onwheel = (e) => {
+  e.preventDefault();
+  magnify(Math.exp(-0.001 * e.deltaY));
+};
+canvas.onkeydown = (e) => {
+  const d = 0.2 / zoom,
+    keys = {
+      ArrowLeft: () => move(-d, 0),
+      ArrowRight: () => move(d, 0),
+      ArrowUp: () => move(0, d),
+      ArrowDown: () => move(0, -d),
+      '+': () => magnify(1.3),
+      '-': () => magnify(1 / 1.3),
+    };
+  if (keys[e.key]) {
+    e.preventDefault();
+    keys[e.key]();
+  }
+};

@@ -1,0 +1,205 @@
+const $ = (s) => document.querySelector(s),
+  pad = (n) => String(n).padStart(2, '0');
+const zones = [
+  'Pacific/Honolulu',
+  'America/Los_Angeles',
+  'America/Chicago',
+  'America/New_York',
+  'America/Sao_Paulo',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'Africa/Cairo',
+  'Africa/Johannesburg',
+  'Asia/Dubai',
+  'Asia/Kolkata',
+  'Asia/Singapore',
+  'Asia/Tokyo',
+  'Australia/Sydney',
+  'Pacific/Auckland',
+];
+const name = (z) => z.split('/').pop().replaceAll('_', ' ');
+$('main').innerHTML =
+  `<nav class="row">${['Clock', 'World', 'Stopwatch', 'Timer'].map((t) => `<button>${t}</button>`).join('')}</nav><section><p></p><div id="flip"></div><small></small></section><section hidden id="world">${[3, 5, 13, 14].map((i) => `<div class="row spread"><select aria-label="World city ${name(zones[i])}">${zones.map((z, j) => `<option value="${z}" ${j === i ? 'selected' : ''}>${name(z)}</option>`).join('')}</select><div><time></time><small></small></div></div>`).join('')}</section><section hidden><output id="watch"></output><div class="row"><button id="lap">Lap</button><button class="primary" id="start">Start</button><button id="reset">Reset</button></div><div id="laps"></div></section><section hidden><div id="fields">${['Hours', 'Minutes', 'Seconds'].map((l, i) => `<label><input aria-label="${l}" type="number" min="0" max="${i ? 59 : 99}" value="${i === 1 ? '05' : '00'}">${l}</label>`).join('')}</div><output id="remaining" hidden></output><p role="status" id="status"></p><div class="row"><button class="primary" id="count">Start</button><button id="cancel">Reset</button></div></section>`;
+const tabs = [...document.querySelectorAll('nav button')],
+  sections = [...document.querySelectorAll('section')],
+  fields = [...document.querySelectorAll('input')],
+  cities = [...document.querySelectorAll('select')];
+let active = 0,
+  stamp = '',
+  since = null,
+  elapsed = 0,
+  laps = 0,
+  end = null,
+  left = null,
+  ctx;
+function select(i) {
+  active = i;
+  tabs.forEach((b, j) => {
+    b.ariaPressed = String(i === j);
+    sections[j].hidden = j !== i;
+  });
+  stamp = '';
+  render();
+}
+tabs.forEach((b, i) => (b.onclick = () => select(i)));
+cities.forEach(
+  (s) =>
+    (s.onchange = () => {
+      stamp = '';
+      render();
+    }),
+);
+function duration(s) {
+  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60].map(pad).join(':');
+}
+function watch() {
+  const ms = elapsed + (since === null ? 0 : performance.now() - since);
+  return duration(ms / 1000) + '.' + pad(Math.floor(ms / 10) % 100);
+}
+$('#start').onclick = () => {
+  if (since === null) since = performance.now();
+  else {
+    elapsed += performance.now() - since;
+    since = null;
+  }
+  $('#start').textContent = since === null ? 'Resume' : 'Pause';
+  render();
+};
+$('#reset').onclick = () => {
+  since = null;
+  elapsed = laps = 0;
+  $('#laps').replaceChildren();
+  $('#start').textContent = 'Start';
+  render();
+};
+$('#lap').onclick = () => {
+  const p = document.createElement('p');
+  p.className = 'row spread';
+  p.innerHTML = `Lap ${++laps}<span>${watch()}</span>`;
+  $('#laps').prepend(p);
+  $('#laps').scrollTop = 0;
+};
+function alarm() {
+  if (!ctx) return;
+  for (let i = 0; i < 4; i++) {
+    const o = ctx.createOscillator(),
+      a = ctx.createGain(),
+      t = ctx.currentTime + i * 0.45;
+    o.frequency.value = 880;
+    a.gain.value = 0;
+    a.gain.setValueAtTime(0.15, t);
+    a.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    o.connect(a).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.36);
+  }
+}
+function timerUI() {
+  const editing = left === null;
+  $('#fields').hidden = !editing;
+  $('#remaining').hidden = editing;
+  $('#count').textContent = end ? 'Pause' : left ? 'Resume' : 'Start';
+  $('#status').textContent = left === 0 ? 'Time’s up' : '';
+  tabs[3].textContent = left === 0 ? 'Done' : left !== null ? duration(Math.ceil(left / 1000)) : 'Timer';
+}
+$('#count').onclick = () => {
+  if (end) {
+    left = Math.max(0, end - Date.now());
+    end = null;
+  } else {
+    if (!left) {
+      const values = fields.map((f) => Number(f.value));
+      if (fields.some((f) => !f.validity.valid) || !values.some(Boolean)) {
+        $('#status').textContent = 'Enter a valid duration';
+        return;
+      }
+      left = (values[0] * 3600 + values[1] * 60 + values[2]) * 1000;
+    }
+    if (window.AudioContext) {
+      ctx ??= new AudioContext();
+      ctx.resume();
+    }
+    end = Date.now() + left;
+  }
+  timerUI();
+  render();
+};
+$('#cancel').onclick = () => {
+  left = end = null;
+  timerUI();
+};
+fields.forEach(
+  (f) =>
+    (f.onchange = () => {
+      f.value = pad(Math.max(0, Math.min(+f.max, Math.floor(+f.value))));
+    }),
+);
+function render() {
+  const now = new Date();
+  if (end) {
+    left = Math.max(0, end - now.getTime());
+    if (!left) {
+      end = null;
+      alarm();
+      timerUI();
+    }
+  }
+  if (left !== null) {
+    const t = duration(Math.ceil(left / 1000));
+    if ($('#remaining').textContent !== t) {
+      $('#remaining').textContent = t;
+      timerUI();
+    }
+  }
+  if (active === 2) {
+    $('#watch').textContent = watch();
+    $('#lap').disabled = since === null;
+    return;
+  }
+  const str = now.toTimeString().slice(0, 8);
+  if (str === stamp) return;
+  stamp = str;
+  if (active === 0) {
+    $('section p').textContent = now.toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    });
+    $('section small').textContent = name(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    [...str].forEach((ch, i) => {
+      const box = $('#flip').children[i] || document.createElement(ch === ':' ? 'i' : 'b');
+      if (box.textContent !== ch) {
+        box.textContent = ch;
+        if (!box.parentNode) $('#flip').append(box);
+        else if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+          box.animate(
+            [{ transform: 'perspective(350px) rotateX(-76deg)' }, { transform: 'rotateX(0)' }],
+            240,
+          );
+      }
+    });
+  }
+  if (active === 1)
+    for (const city of cities) {
+      const timeZone = city.value,
+        row = city.parentNode;
+      row.querySelector('time').textContent = now.toLocaleTimeString('en-GB', { timeZone });
+      row.querySelector('small').textContent = now.toLocaleDateString('en-GB', {
+        timeZone,
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      });
+    }
+}
+select(0);
+function tick() {
+  render();
+  setTimeout(tick, active === 2 && since !== null ? 20 : 150);
+}
+tick();
+onpagehide = () => {
+  ctx?.close();
+  ctx = null;
+};

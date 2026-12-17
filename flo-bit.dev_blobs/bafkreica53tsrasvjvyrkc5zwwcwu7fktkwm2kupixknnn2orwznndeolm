@@ -1,0 +1,132 @@
+import {answer, closedStatus, destination, offersSignIn, savedParams, scopes} from './reply.js';
+
+const $ = selector => document.querySelector(selector);
+const text = value => typeof value === 'string' ? value.trim() : '';
+let context, api, pendingSignIn, saved = '';
+const waiting = 'Waiting for sign-in…';
+
+function dates({startsAt, endsAt, timezone}) {
+  const start = new Date(startsAt);
+  const end = new Date(endsAt);
+  const time = $('time');
+  time.removeAttribute('datetime');
+  time.textContent = 'Date to come';
+  $('#hours').textContent = '';
+  if (!startsAt || !Number.isFinite(+start)) return;
+  const options = {timeZone: text(timezone) || undefined};
+  try { new Intl.DateTimeFormat('en', options); } catch { delete options.timeZone; }
+  const day = new Intl.DateTimeFormat('en-GB', {...options, weekday:'short', day:'numeric', month:'short', year:'numeric'});
+  const hour = new Intl.DateTimeFormat('en-GB', {...options, hour:'2-digit', minute:'2-digit', timeZoneName:'short'});
+  time.dateTime = start.toISOString();
+  time.textContent = day.format(start);
+  const until = endsAt && end > start;
+  if (until && day.format(start) !== day.format(end)) {
+    $('#hours').textContent = `${hour.format(start)} to ${day.format(end)}, ${hour.format(end)}`;
+  } else {
+    $('#hours').textContent = until ? hour.formatRange(start, end) : hour.format(start);
+  }
+}
+
+function render(next) {
+  const previous = context?.params && destination(context) ? context.params : null;
+  context = next;
+  const {value, counts, rsvp} = next.params ?? {};
+  if (!text(value?.name)) {
+    pendingSignIn = null;
+    saved = '';
+    $('main').hidden = true;
+    $('#fallback').hidden = false;
+    // Remove the previous event's content on context loss.
+    for (const selector of ['h1','time','#hours','#place','#address','#note','#counts','#message']) $(selector).textContent = '';
+    $('time').removeAttribute('datetime');
+    $('#actions').hidden = true;
+    for (const control of $('#actions').children) control.removeAttribute('aria-pressed');
+    $('#actions button[value=cancel]').hidden = true;
+    return;
+  }
+  const title = text(value.name);
+  $('h1').textContent = title;
+  $('h1').classList.toggle('long', title.length > 19);
+  const longest = title.split(/\s+/).reduce((max, word) => Math.max(max, word.length), 1);
+  $('h1').style.setProperty('--letters', longest);
+  dates(value);
+  const location = value.locations?.[0] ?? {};
+  const lines = [...new Set([location.name, location.street, location.locality, location.region, location.country].map(text).filter(Boolean))];
+  $('#place').textContent = lines.shift() || (text(value.mode).endsWith('#virtual') ? 'Online' : 'Location to come');
+  $('#address').textContent = lines.join(', ');
+  $('#note').textContent = text(value.description);
+  $('#counts').textContent = Number.isInteger(counts?.going) && Number.isInteger(counts.interested)
+    ? `${counts.going} going · ${counts.interested} interested` : '';
+  const closed = closedStatus(value);
+  const writable = !!destination(next);
+  const signIn = offersSignIn(api, next);
+  // Count refreshes can replace context while the host prompt is still open.
+  if (!signIn || pendingSignIn?.params.record !== next.params.record) pendingSignIn = null;
+  const focused = document.activeElement;
+  $('#actions').hidden = !writable && !signIn;
+  // Preserve the live region when the same save arrives a second time via context.
+  if (!writable || previous?.record !== next.params.record || previous?.rsvpRkey !== next.params.rsvpRkey) {
+    saved = '';
+  } else if (previous?.rsvp?.status !== rsvp?.status) {
+    saved = rsvp ? 'RSVP saved.' : 'RSVP cancelled.';
+  }
+  const message = pendingSignIn ? waiting : closed ? `Event ${closed}` : writable ? saved : signIn ? '' : 'RSVP unavailable.';
+  if ($('#message').textContent !== message) $('#message').textContent = message;
+  for (const button of document.querySelectorAll('#actions button')) {
+    if (pendingSignIn) button.setAttribute('aria-disabled', 'true');
+    else button.removeAttribute('aria-disabled');
+    if (button.value === 'signin') button.hidden = !signIn;
+    else if (button.value === 'cancel') button.hidden = !writable || !rsvp;
+    else {
+      button.hidden = !writable;
+      button.setAttribute('aria-pressed', String(rsvp?.status === button.value));
+    }
+  }
+  $('#fallback').hidden = true;
+  $('main').hidden = false;
+  if (focused?.hidden && $('#actions').contains(focused)) {
+    if (writable) $('#actions button[value=going]').focus();
+    if (signIn) $('#actions button[value=signin]').focus();
+  }
+}
+
+$('#actions').addEventListener('click', async event => {
+  const button = event.target.closest('button');
+  if (!button || button.hidden || $('#actions').hidden || button.hasAttribute('aria-disabled') || button.getAttribute('aria-pressed') === 'true') return;
+  const snapshot = context;
+  for (const control of $('#actions').children) control.setAttribute('aria-disabled', 'true');
+  let response;
+  if (button.value === 'signin') {
+    pendingSignIn = snapshot;
+    $('#message').textContent = waiting;
+    try { response = await api.requestAccess([scopes[0]]); } catch { /* Host disconnected. */ }
+    if (pendingSignIn !== snapshot) return;
+    pendingSignIn = null;
+    // Even a grant is not an authenticated context. Never replay a click as a write.
+    button.removeAttribute('aria-disabled');
+    $('#message').textContent = ['declined','deferred','granted'].includes(response?.result) ? '' : 'Not signed in. Try again.';
+    return;
+  }
+  $('#message').textContent = 'Waiting for confirmation…';
+  try { response = await answer(api, snapshot, button.value); } catch { /* Host disconnected. */ }
+  if (context !== snapshot) return; // A context update can precede the reply.
+  if (response?.result !== 'ready') {
+    render(snapshot);
+    $('#message').textContent = 'Not changed. Try again.';
+    return;
+  }
+  render({...snapshot, params: savedParams(snapshot.params, button.value)});
+});
+
+$('#wish')?.addEventListener('click', event => {
+  const button = event.currentTarget;
+  const out = button.classList.toggle('out');
+  button.setAttribute('aria-pressed', String(out));
+  button.querySelector('span').textContent = out ? 'Relight candles' : 'Blow out candles';
+});
+
+try {
+  api = await import('/.well-known/web-tiles/atproto.js');
+  api.addContextHandler(render);
+  api.listen();
+} catch { /* Keep the static fallback in standalone browsers. */ }

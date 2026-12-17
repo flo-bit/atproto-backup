@@ -1,0 +1,71 @@
+const collection = 'community.lexicon.calendar.rsvp';
+const actions = 'action=create&action=update&action=delete';
+export const scopes = [
+  `repo:${collection}?${actions}`,
+  `space:community.lexicon.calendar.collection?authority=*&collection=${collection}&${actions}`
+];
+const valid = status => status === 'going' || status === 'interested';
+
+export function closedStatus(value) {
+  const state = String(value?.status ?? '').trim().split('#').pop();
+  return state === 'cancelled' || state === 'postponed' ? state : '';
+}
+
+// Kit binds spaces[scope] only after sign-in. Match the single-event Space
+// in the host projection before asking for access, never a public substitute.
+export function signInScope(api, {params, describe, author}) {
+  if (typeof api.requestAccess !== 'function' || typeof params?.record !== 'string' || closedStatus(params.value)) return;
+  const {record, space, visibility, value} = params;
+  if (space != null || record.startsWith('at:space/')) {
+    if (typeof space !== 'string' || describe?.scopes?.[scopes[1]] !== 'not-signed-in') return;
+    const match = /^at:space\/(did:[^/]+)\/community\.lexicon\.calendar\.collection\/([^/]+)$/.exec(space);
+    if (!match || !params.cid || value?.$type !== 'community.lexicon.calendar.event') return;
+    const [, owner, key] = match;
+    if (author?.did !== owner || record !== `${space}/${owner}/${value.$type}/${key}`) return;
+    if (visibility !== undefined && visibility !== 'private') return;
+    if (value.visibility !== undefined && value.visibility !== 'private') return;
+    return scopes[1];
+  }
+  if (record.startsWith('at://') && visibility !== 'private' && value?.visibility !== 'private' &&
+      describe?.scopes?.[scopes[0]] === 'not-signed-in') return scopes[0];
+}
+
+// The host owns the key, identity, confirmation and final authorization.
+export function destination({params, describe, spaces}) {
+  const {record, cid, space, rsvp, rsvpRkey: rkey} = params;
+  if (closedStatus(params.value) || !rkey || !cid || typeof record !== 'string') return;
+  if (rsvp !== null && (!valid(rsvp?.status) || rsvp.rkey !== rkey)) return;
+  const privateEvent = record.startsWith('at:space/');
+  const scope = scopes[privateEvent ? 1 : 0];
+  if (describe?.scopes?.[scope] !== 'ready') return;
+  if (privateEvent) {
+    if (!space || spaces?.[scope] !== space || !record.startsWith(space + '/')) return;
+    return {space, collection, rkey};
+  }
+  if (space == null && record.startsWith('at://') && params.visibility !== 'private' &&
+      params.value?.visibility !== 'private') return {collection, rkey};
+}
+
+// A successful operation can arrive before the host's authoritative context.
+// Derive the interim totals once, never invent counts if the host withheld them.
+export function savedParams(params, status) {
+  const rsvp = status === 'cancel' ? null : {rkey: params.rsvpRkey, status};
+  const next = {...params, rsvp};
+  if (params.counts) {
+    const counts = next.counts = {...params.counts};
+    if (params.rsvp) counts[params.rsvp.status] = Math.max(0, counts[params.rsvp.status] - 1);
+    if (rsvp) counts[rsvp.status]++;
+  }
+  return next;
+}
+
+export function answer(api, context, status) {
+  const target = destination(context);
+  const {record: uri, cid, rsvp} = context.params;
+  if (!target || status === rsvp?.status) return;
+  if (status === 'cancel' && rsvp) return api.deleteRecord(target);
+  if (valid(status)) return api.putRecord({...target, record: {
+    $type: collection, status: `${collection}#${status}`,
+    subject: {uri, cid}, createdAt: new Date().toISOString()
+  }});
+}

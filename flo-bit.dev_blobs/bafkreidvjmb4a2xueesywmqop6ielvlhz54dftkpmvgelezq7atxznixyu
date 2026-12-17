@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wish</title>
+<link rel="stylesheet" href="style.css">
+<p id="fallback" role="status">Invitation unavailable.</p>
+<main hidden>
+  <div class="art"><button id="wish" aria-label="Blow out candles / Relight candles" aria-pressed="false"><svg viewBox="0 0 360 295" aria-hidden="true" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="var(--cream)">
+    <g class="sprinkles" stroke-width="7">
+      <path transform="translate(337 142) rotate(0)" d="M0 0v11" stroke="var(--jam)"/><path transform="translate(329.3235980298727 183.3879796932569) rotate(139)" d="M0 0v11" stroke="currentColor"/><path transform="translate(307.04505641512105 220.72868844566153) rotate(278)" d="M0 0v11" stroke="var(--cream)"/><path transform="translate(272.3429616620259 250.37063211411945) rotate(417)" d="M0 0v11" stroke="var(--jam)"/><path transform="translate(228.6107816499528 269.415167707867) rotate(556)" d="M0 0v11" stroke="currentColor"/><path transform="translate(180.12502329358512 275.9999575128659) rotate(695)" d="M0 0v11" stroke="var(--cream)"/><path transform="translate(131.6270390893552 269.48108441533304) rotate(834)" d="M0 0v11" stroke="var(--jam)"/><path transform="translate(87.8593770817541 250.49601962914) rotate(973)" d="M0 0v11" stroke="currentColor"/><path transform="translate(53.10201391871833 220.90128530368457) rotate(1112)" d="M0 0v11" stroke="var(--cream)"/><path transform="translate(30.75382209784226 183.59090789605358) rotate(1251)" d="M0 0v11" stroke="var(--jam)"/><path transform="translate(23.000199118776294 142.21341549080924) rotate(1390)" d="M0 0v11" stroke="currentColor"/><path transform="translate(30.599360608426508 100.81505349200944) rotate(1529)" d="M0 0v11" stroke="var(--cream)"/><path transform="translate(52.8081955065321 63.44410811121638) rotate(1668)" d="M0 0v11" stroke="var(--jam)"/><path transform="translate(87.45493382626451 33.7550302878776) rotate(1807)" d="M0 0v11" stroke="currentColor"/><path transform="translate(131.15152091417048 14.651072193895587) rotate(1946)" d="M0 0v11" stroke="var(--cream)"/><path transform="translate(179.6249304363718 8.000382384045793) rotate(2085)" d="M0 0v11" stroke="var(--jam)"/><path transform="translate(228.13501747114853 14.453322238698107) rotate(2224)" d="M0 0v11" stroke="currentColor"/><path transform="translate(271.9380504556369 33.378868060866964) rotate(2363)" d="M0 0v11" stroke="var(--cream)"/><path transform="translate(306.7505938650002 62.92631797494688) rotate(2502)" d="M0 0v11" stroke="var(--jam)"/><path transform="translate(329.1683792048083 100.20626939835594) rotate(2641)" d="M0 0v11" stroke="currentColor"/>
+    </g>
+    <ellipse cx="180" cy="252" rx="125" ry="27" fill="currentColor"/>
+    <ellipse cx="180" cy="246" rx="125" ry="27"/>
+    <path d="M79 134h202v98c0 41 -202 41 -202 0Z" fill="var(--jam)"/>
+    <path d="M79 156h202v62c0 41 -202 41 -202 0Z"/>
+    <path d="M79 128c0 -42 202 -42 202 0v28q-12 28 -26 6q-18 40 -32 7q-20 27 -40 5q-20 25 -40 -5q-17 42 -35 -6q-15 17 -29 -9Z" fill="var(--jam)"/>
+    <ellipse cx="180" cy="127" rx="101" ry="32"/>
+    <g transform="translate(119 15) rotate(-7 0 119)">
+      <path d="M-9 118v-56q8 -5 18 0v56q-9 5 -18 0"/>
+      <path d="M-6 81l12 -11m-12 30l12 -11m-6 -30v-9"/>
+      <path class="flame" d="M0 53Q-23 51 1 16Q26 51 0 53" fill="var(--jam)"/>
+    </g><g transform="translate(180 0) rotate(0 0 119)">
+      <path d="M-9 118v-56q8 -5 18 0v56q-9 5 -18 0"/>
+      <path d="M-6 81l12 -11m-12 30l12 -11m-6 -30v-9"/>
+      <path class="flame" d="M0 53Q-23 51 1 16Q26 51 0 53" fill="var(--jam)"/>
+    </g><g transform="translate(241 15) rotate(7 0 119)">
+      <path d="M-9 118v-56q8 -5 18 0v56q-9 5 -18 0"/>
+      <path d="M-6 81l12 -11m-12 30l12 -11m-6 -30v-9"/>
+      <path class="flame" d="M0 53Q-23 51 1 16Q26 51 0 53" fill="var(--jam)"/>
+    </g>
+    <g fill="currentColor"><ellipse cx="151" cy="205" rx="4" ry="8"/><ellipse cx="209" cy="205" rx="4" ry="8"/></g>
+    <path d="M169 213q11 17 22 0" fill="none"/>
+    <path d="M123 213l9 1m96 0l9 -1" stroke="var(--jam)" stroke-width="7"/>
+  </svg><span>Blow out candles</span></button></div>
+  <h1 dir="auto"></h1>
+  <div class="when"><time></time><span id="hours"></span></div>
+  <div class="where"><strong id="place" dir="auto"></strong><span id="address" dir="auto"></span></div>
+  <p id="note" dir="auto"></p>
+  <section aria-label="RSVP">
+    <p id="counts"></p>
+    <div id="actions" hidden>
+      <button value="signin" hidden>RSVP</button>
+      <button value="going">Going</button>
+      <button value="interested">Interested</button>
+      <button value="cancel" hidden>Cancel RSVP</button>
+    </div>
+    <p id="message" role="status"></p>
+  </section>
+</main>
+<script type="module" src="page.js"></script>
+</html>

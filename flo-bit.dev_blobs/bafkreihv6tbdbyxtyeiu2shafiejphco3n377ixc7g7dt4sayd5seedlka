@@ -1,0 +1,73 @@
+* { box-sizing: border-box }
+[hidden], p:empty, span:empty { display: none !important }
+body { grid-template-columns: minmax(0, 1fr); margin: 0; background: var(--paper); color: var(--ink); min-height: 100svh; display: grid; align-items: center; overflow-wrap: anywhere; font: 1rem/1.45 Arial, sans-serif }
+#fallback { padding: 2rem; text-align: center }
+main { width: 100%; margin: auto; display: grid; min-width: 0 }
+main > * { min-width: 0 }
+h1, p { margin: 0 }
+h1 { text-wrap: balance }
+svg, time, strong, span { display: block }
+svg { width: 100%; height: auto }
+.art { grid-area: art }
+h1 { grid-area: title }
+.when { grid-area: when }
+.where { grid-area: where }
+#note { grid-area: note; white-space: pre-line; text-wrap: pretty }
+section { grid-area: reply }
+#actions { display: flex; flex-wrap: wrap; gap: .55rem }
+button { cursor: pointer; color: inherit; background: none; font: inherit; border: 0; padding: 0; min-height: 44px }
+#actions button { padding: .6rem 1.25rem; border: 1px solid; font: bold 1rem/1.25 Arial, sans-serif }
+#actions button[aria-pressed=true]::before { content: '✓ ' }
+#actions button[value=cancel] { font-size: .9rem; font-weight: normal; text-decoration: underline; text-underline-offset: .2em; border: none; padding-inline: .5rem; box-shadow: none }
+button[aria-disabled=true] { cursor: wait; opacity: .7 }
+@media (hover: hover) { #actions button:hover { text-decoration: underline; text-underline-offset: .2em } }
+button:focus-visible { outline: 3px dashed var(--ink); outline-offset: 4px }
+#counts, #message { font-size: .9rem }
+#counts { margin-bottom: .85rem }
+#message { margin-top: .8rem }
+:root { --ink: #47132d; --paper: #ffbccc; --cream: #fff3da; --jam: #ff545b }
+main { max-width: 70rem; padding: 3rem 5%; grid-template: 'title title' 'art note' 1fr 'art when' max-content 'art where' max-content 'art reply' 1fr / 48% 46%; column-gap: 6%; font-family: ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif }
+h1 { font-size: min(10vw,7.8rem); transform: rotate(-3deg); text-align: center; color: var(--cream); -webkit-text-stroke: .075em var(--ink); paint-order: stroke fill; font-weight: 1000; line-height: 1.03; letter-spacing: -.05em; text-shadow: 0 .075em var(--ink); margin-bottom: 3rem }
+h1.long { font-size: min(7vw,5rem); transform: none }
+.art { align-self: center; text-align: center }
+#wish { display: block; width: 100%; font-size: 1rem; font-weight: bold }
+#wish span { margin-top: .6rem; text-decoration: underline; text-underline-offset: .26em }
+#wish.out .flame { visibility: hidden }
+@media (prefers-reduced-motion:no-preference) {
+  #wish:hover svg { transform: rotate(3deg) }
+  #wish svg { transition: transform .24s }
+  #wish.out .sprinkles { transform-origin: center; animation: pop .6s ease-out }
+  @keyframes pop { from { transform: scale(.2) rotate(-35deg) } 60% { transform: scale(1.13) rotate(6deg) } }
+}
+#note { font-size: clamp(1.2rem,2.1vw,1.55rem); font-weight: 600; line-height: 1.28; margin: auto 0 1.3rem }
+.when, .where { display: flex; flex-wrap: wrap; column-gap: .6em; align-items: baseline; font-size: 1.1rem; padding-bottom: .65rem }
+time, strong { font-weight: 900; font-size: 1.35rem; letter-spacing: -.03em }
+section { margin: 1rem 0 auto }
+#counts { font-weight: bold; font-size: 1rem }
+#actions { gap: .85rem }
+#actions button:not([value=cancel]) { border-radius: 2rem; background: var(--cream); border: 2px solid; box-shadow: .14rem .26rem var(--ink); font: bold 1.15rem/1.3 ui-rounded,'Trebuchet MS',sans-serif; padding: .7rem 1.5rem }
+#actions button[aria-pressed=true] { background: var(--jam) }
+@media (max-width: 44rem) {
+  main { grid-template: 'title' 'art' 'note' 'when' 'where' 'reply' / 100%; padding: 2rem 6%; text-align: center }
+  h1 { font-size: 14vw; margin-bottom: 1rem }
+  h1.long { font-size: 10vw }
+  #wish { max-width: min(75vw,20rem); margin: auto }
+  #note { margin: 1.65rem 0 1.2rem }
+  .when, .where, #actions { justify-content: center }
+  time, strong { font-size: 1.15rem }
+  .when, .where { font-size: 1rem }
+  #actions button:not([value=cancel]) { font-size: 1rem; padding-inline: 1.1rem }
+}
+@media (max-width: 44rem) and (max-height: 46rem) {
+  main { padding: .9rem 4% }
+  h1 { font-size: min(13vw,3rem); margin-bottom: .6rem }
+  #wish { max-width: min(60vw,30vh) }
+  #wish span { margin-top: .1rem; font-size: .9rem }
+  #note { font-size: 1rem; margin: 1rem 0 .75rem }
+  .when, .where, time, strong { font-size: 1rem; padding-bottom: .2rem }
+  section { margin-top: .5rem }
+  #counts { margin-bottom: .5rem }
+  #actions { gap: .6rem }
+  #actions button:not([value=cancel]) { padding: .5rem .65rem }
+  #actions button[value=cancel] { padding-inline: 0 }
+}

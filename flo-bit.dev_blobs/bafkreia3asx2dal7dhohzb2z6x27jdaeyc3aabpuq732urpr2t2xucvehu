@@ -1,0 +1,58 @@
+const collection = 'community.lexicon.calendar.rsvp';
+const actions = 'action=create&action=update&action=delete';
+export const scopes = [
+  `repo:${collection}?${actions}`,
+  `space:community.lexicon.calendar.collection?authority=*&collection=${collection}&${actions}`
+];
+const valid = status => status === 'going' || status === 'interested';
+
+export function closedStatus(value) {
+  const state = String(value?.status ?? '').trim().split('#').pop();
+  return state === 'cancelled' || state === 'postponed' ? state : '';
+}
+
+// A signed-out visitor has no reply key. Only the host can offer sign-in.
+export function offersSignIn(api, {params, describe}) {
+  return typeof api.requestAccess === 'function' && params?.space == null &&
+    typeof params?.record === 'string' && params.record.startsWith('at://') &&
+    !closedStatus(params.value) && describe?.scopes?.[scopes[0]] === 'not-signed-in';
+}
+
+// The host owns the key, identity, confirmation and final authorization.
+export function destination({params, describe, spaces}) {
+  const {record, cid, space, rsvp, rsvpRkey: rkey} = params;
+  if (closedStatus(params.value) || !rkey || !cid || typeof record !== 'string') return;
+  if (rsvp !== null && (!valid(rsvp?.status) || rsvp.rkey !== rkey)) return;
+  const privateEvent = record.startsWith('at:space/');
+  const scope = scopes[privateEvent ? 1 : 0];
+  if (describe?.scopes?.[scope] !== 'ready') return;
+  if (privateEvent) {
+    if (!space || spaces?.[scope] !== space || !record.startsWith(space + '/')) return;
+    return {space, collection, rkey};
+  }
+  if (space == null && record.startsWith('at://')) return {collection, rkey};
+}
+
+// A successful operation can arrive before the host's authoritative context.
+// Derive the interim totals once, never invent counts if the host withheld them.
+export function savedParams(params, status) {
+  const rsvp = status === 'cancel' ? null : {rkey: params.rsvpRkey, status};
+  const next = {...params, rsvp};
+  if (params.counts) {
+    const counts = next.counts = {...params.counts};
+    if (params.rsvp) counts[params.rsvp.status] = Math.max(0, counts[params.rsvp.status] - 1);
+    if (rsvp) counts[rsvp.status]++;
+  }
+  return next;
+}
+
+export function answer(api, context, status) {
+  const target = destination(context);
+  const {record: uri, cid, rsvp} = context.params;
+  if (!target || status === rsvp?.status) return;
+  if (status === 'cancel' && rsvp) return api.deleteRecord(target);
+  if (valid(status)) return api.putRecord({...target, record: {
+    $type: collection, status: `${collection}#${status}`,
+    subject: {uri, cid}, createdAt: new Date().toISOString()
+  }});
+}

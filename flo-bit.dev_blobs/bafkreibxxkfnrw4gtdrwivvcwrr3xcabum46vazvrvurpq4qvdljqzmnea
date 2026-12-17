@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase</title>
+<link rel="stylesheet" href="style.css">
+<p id="fallback" role="status">Invitation unavailable.</p>
+<main hidden>
+  <div class="art"><svg viewBox="-200 -200 400 400" aria-hidden="true" fill="currentColor">
+    <path transform="rotate(0)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(11.25)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(22.5)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(33.75)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(45)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(56.25)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(67.5)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(78.75)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(90)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(101.25)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(112.5)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(123.75)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(135)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(146.25)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(157.5)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(168.75)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(180)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(191.25)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(202.5)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(213.75)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(225)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(236.25)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(247.5)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(258.75)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(270)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(281.25)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(292.5)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(303.75)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(315)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(326.25)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(337.5)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/><path transform="rotate(348.75)" d="M0 -199 C-39 -110 107 -87 49 0 L48.76 4.8 C115 -76  -28 -113 19.5 -198Z"/>
+    <path d="M-30 -6H6L-7 -19L2 -28L30 0L2 28L-7 19L6 6H-30Z"/>
+  </svg></div>
+  <h1 dir="auto"></h1>
+  <div class="when"><time></time><span id="hours"></span></div>
+  <div class="where"><strong id="place" dir="auto"></strong><span id="address" dir="auto"></span></div>
+  <p id="note" dir="auto"></p>
+  <section aria-label="RSVP">
+    <p id="counts"></p>
+    <div id="actions" hidden>
+      <button value="signin" hidden>RSVP</button>
+      <button value="going">Going</button>
+      <button value="interested">Interested</button>
+      <button value="cancel" hidden>Cancel RSVP</button>
+    </div>
+    <p id="message" role="status"></p>
+  </section>
+</main>
+<script type="module" src="page.js"></script>
+</html>
