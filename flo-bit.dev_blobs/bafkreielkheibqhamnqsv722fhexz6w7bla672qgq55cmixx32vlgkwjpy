@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>2027 · Year of Community</title>
+  <meta name="description" content="Tap near the digits to light up 2027, one patch of colour at a time. Each firework can wake the embers of an earlier burst.">
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #000; color: #ddd; }
+    body { font: 15px system-ui, sans-serif; display: grid; place-items: center; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+  </style>
+</head>
+<body>
+  <canvas aria-label="2027. Tap to send a firework through the shadows or press Space."></canvas>
+  <noscript>Turn on JavaScript to watch the fireworks.</noscript>
+<script>
+// A sparse 2D adaptation of Lightplay's surface, medium and exposure passes.
+// A firework only lights a small part of the frame. Rather than solve a dense
+// field with WebGPU cascades, integrate the medium directly in each emitter's
+// footprint. The snapshots of soot and lights always share the same clock.
+function lightplay(canvas) {
+  const gl = canvas.getContext('webgl2', {alpha:false, antialias:false, depth:false, stencil:false})
+  if (!gl) throw Error('This display needs WebGL 2.')
+  const header = `#version 300 es
+    precision highp float;
+    uniform vec2 size;
+    uniform float time;
+    uniform sampler2D soot, field, fire, people, cloud;
+    float grain(vec2 p) { return fract(52.982*fract(dot(p,vec2(.06711056,.00583715)))); }
+  `
+  function program(vert, frag) {
+    const p = gl.createProgram()
+    function shader(type, source) {
+      const s = gl.createShader(type)
+      gl.shaderSource(s, header + source)
+      gl.compileShader(s)
+      if (!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s))
+      gl.attachShader(p,s); gl.deleteShader(s)
+    }
+    shader(gl.VERTEX_SHADER,vert); shader(gl.FRAGMENT_SHADER,'out vec4 color;\n'+frag)
+    gl.linkProgram(p)
+    if (!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p))
+    gl.useProgram(p)
+    ;['soot','field','fire','people','cloud'].forEach((name,i) => gl.uniform1i(gl.getUniformLocation(p,name),i))
+    const wh = gl.getUniformLocation(p,'size'), t = gl.getUniformLocation(p,'time')
+    return () => { gl.useProgram(p); gl.uniform2f(wh,width,height); gl.uniform1f(t,seconds) }
+  }
+  const quad = `
+    layout(location=0) in vec4 a;
+    layout(location=1) in vec4 b;
+    vec2 corner() { return vec2(gl_VertexID & 1,gl_VertexID >> 1)*2.-1.; }
+  `
+  const disc = quad + `
+    out vec2 q;
+    flat out vec4 paint, shape;
+    void main() {
+      paint=b; shape=a; q=corner();
+      gl_Position=vec4((a.xy+q*a.z)/size*2.-1.,0.,1.);
+    }
+  `
+  const discData = `in vec2 q; flat in vec4 paint, shape;`
+  const deposit = program(disc,discData + `
+    // R: optical depth per world unit. G: the much wider scattering envelope.
+    void main() {
+      float d = dot(q,q);
+      // Moving neighbours, not the lettering template, absorb the light.
+      if(paint.y>0.) {
+        float body=1.-smoothstep(.18,.48,d);
+        color=vec4(body*.92,0.,0.,1.); return;
+      }
+      float rim = texture(cloud,shape.xy/195.+q*.071).g;
+      float fog = pow(max(1.-d,0.),3.);
+      float mass = 1.-smoothstep(.002,.092,d+(rim-.5)*.11);
+      color = vec4(mass*shape.w, fog*paint.x,0.,1.);
+    }
+  `)
+  const gather = program(disc,discData + `
+    void main() {
+      float d=length(q);
+      float bead=1.-smoothstep(.10,.274,d);
+      // Resolve the tiny filament at display resolution. The surrounding
+      // coloured light comes from transport, not from this surface pass.
+      float core=exp(-94.*d*d);
+      float white=min(1.,core*(paint.w*1.38+shape.w*.42));
+      vec3 light=paint.rgb*(.81*bead+.32*core+.16*paint.w*exp(-5.*d));
+      light+=white*(1.-min(light,vec3(1.)));
+      if(bead>0.) {
+        // Sample radiance just outside the face pointing toward each pixel.
+        // Only this pass sees the reflection: no recursive re-emission.
+        vec2 face=shape.xy+q*(.293*shape.z/max(d,.001));
+        vec3 incoming=textureLod(field,face/size,0.).rgb;
+        vec3 bounce=incoming/(.22+max(incoming.r,max(incoming.g,incoming.b)));
+        light+=bounce*(.41-.19*paint.w)*bead*smoothstep(.02,.155,d);
+      }
+      color=vec4(light,bead);
+    }
+  `)
+  const transport = program(disc,discData + `
+    void main() {
+      float radial=length(q);
+      if (radial>=1.) discard;
+      vec2 ray=q*shape.z;
+      // A luminous bead still blocks every OTHER light. Start its own rays
+      // on its surface, outside the absorbing disc laid down by deposit.
+      float distanceToPixel=shape.z*radial;
+      float travel=max(0.,distanceToPixel-1.33*paint.w);
+      bool local=paint.w>0.;
+      int n=local ? clamp(int(ceil(travel/max(.8,.68*paint.w))),1,28)
+                  : clamp(int(ceil(travel*.43)),5,88);
+      float stepLen=travel/float(n);
+      vec2 delta=ray*(stepLen/max(distanceToPixel,.0001))/size;
+      vec2 p=(shape.xy+ray)/size-delta*(float(n)-.5);
+      p+=delta*(local?.12:.45)*(grain(gl_FragCoord.xy)-.5);
+      float depth=0.;
+      for(int i=0;i<88;++i) {
+        if(i>=n) break;
+        depth+=textureLod(soot,p,0.).r;
+        p+=delta;
+      }
+      float absorption=local ? min(1.1,1.31/paint.w) : .71;
+      float visibility=exp(-depth*stepLen*absorption);
+      float power=(1.-radial)*(1.-radial)/(.082+radial*2.28);
+      color=vec4(paint.rgb*(power*shape.w*visibility),1.);
+    }
+  `)
+  const filament = program(quad + `
+    out vec2 local;
+    flat out vec4 pigment;
+    flat out float halfLen;
+    void main() {
+      vec2 stroke=a.zw-a.xy;
+      halfLen=length(stroke)*.5;
+      vec2 dir=halfLen>.00001 ? stroke/(2.*halfLen) : vec2(1.,0.);
+      local=corner()*(vec2(halfLen,0.)+b.w*4.+1.2);
+      vec2 pos=.5*(a.zw+a.xy)+mat2(dir,vec2(-dir.y,dir.x))*local;
+      gl_Position=vec4(pos/size*2.-1.,0.,1.); pigment=b;
+    }`, `
+    in vec2 local;
+    flat in vec4 pigment;
+    flat in float halfLen;
+    void main() {
+      vec2 d=vec2(max(0.,abs(local.x)-halfLen),local.y);
+      float r=pigment.w;
+      float px=length(dFdx(local));
+      float s=max(px*.52,r);
+      float x=dot(d,d)/(s*s);
+      float cover=(exp(-x*1.35)+.12*exp(-x*.16))*r/s;
+      color=vec4(pigment.rgb*cover,1.);
+    }
+  `)
+  const photo = program(`
+    out vec2 uv;
+    void main() {
+      uv=vec2(gl_VertexID & 2,(gl_VertexID<<1) & 2);
+      gl_Position=vec4(uv*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
+    }`, `
+    in vec2 uv;
+    // A common exposure for all three channels keeps each halo saturated.
+    // Only the very hottest part of the flame approaches white.
+    vec3 expose(vec3 l) {
+      float peak=max(l.r,max(l.g,l.b));
+      float gain=inversesqrt(peak*peak+.56*peak+.09);
+      return mix(l,vec3(peak),.93*smoothstep(.70,4.7,peak))*gain;
+    }
+    vec3 atmosphere(vec2 st) {
+      vec2 world=st*size;
+      vec2 wind=vec2(.009,-.003)*time;
+      float vapour=texture(cloud,world/vec2(526.,346.)-wind).r;
+      float fine=texture(cloud,world/142.-wind*2.).g;
+      vec2 dust=texture(soot,st).rg;
+      vec3 energy=texture(field,st).rgb;
+      float veil=.68+.41*vapour+.19*fine;
+      vec3 light=expose(energy*(veil+dust.g*1.25));
+      vec3 lightprint=light+texture(fire,st).rgb;
+      return lightprint*(1.-smoothstep(.0,1.,dust.r)*.965);
+    }
+    void main() {
+      vec3 scene=atmosphere(uv);
+      vec4 crowd=texture(people,uv);
+      scene=scene*(1.-crowd.a)+crowd.rgb;
+      vec2 d=uv-.5;
+      scene*=1.02-.63*dot(d,d);
+      scene*=1.+(grain(gl_FragCoord.xy)-.5)*.064;
+      color=vec4(scene,1.);
+    }
+  `)
+
+  function texture(slot, repeat=false) {
+    const tex=gl.createTexture()
+    gl.activeTexture(gl.TEXTURE0+slot); gl.bindTexture(gl.TEXTURE_2D,tex)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+    const edge=repeat?gl.REPEAT:gl.CLAMP_TO_EDGE
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,edge)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,edge)
+  }
+  function layer(slot, draw, capacity, format) {
+    texture(slot)
+    const fb=gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fb)
+    const bound=gl.getParameter(gl.TEXTURE_BINDING_2D)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,bound,0)
+    const vao=gl.createVertexArray(), buffer=gl.createBuffer()
+    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
+    gl.bufferData(gl.ARRAY_BUFFER,capacity*32,gl.STREAM_DRAW)
+    for (let i=0;i<2;++i) {
+      gl.enableVertexAttribArray(i)
+      gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16); gl.vertexAttribDivisor(i,1)
+    }
+    const data=new Float32Array(capacity*8)
+    let n=0,w,h
+    return {
+      add(x,y,z,a,r,g,b,v) {
+        if(n===data.length) return
+        data[n++]=x; data[n++]=y; data[n++]=z; data[n++]=a
+        data[n++]=r; data[n++]=g; data[n++]=b; data[n++]=v
+      },
+      resize(x,y) {
+        w=Math.max(1,Math.round(x)); h=Math.max(1,Math.round(y))
+        gl.activeTexture(gl.TEXTURE0+slot)
+        const hdr=format===gl.RGBA16F
+        gl.texImage2D(gl.TEXTURE_2D,0,format,w,h,0,format===gl.RG8?gl.RG:gl.RGBA,hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null)
+        gl.bindFramebuffer(gl.FRAMEBUFFER,fb)
+        if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error('Unsupported render target')
+      },
+      render() {
+        gl.bindFramebuffer(gl.FRAMEBUFFER,fb); gl.viewport(0,0,w,h); gl.clear(gl.COLOR_BUFFER_BIT)
+        if(n===0) return
+        draw(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
+        gl.bufferSubData(gl.ARRAY_BUFFER,0,data,0,n)
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n/8)
+        n=0
+      }
+    }
+  }
+  const half=gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
+  // Reserve all 1,300 bead lights plus the worst-case 21 simultaneous
+  // shells (up to 133 stars and two flash lights apiece). No subsampling.
+  const soot=layer(0,deposit,11264,gl.RG8)
+  const field=layer(1,transport,5120,half?gl.RGBA16F:gl.RGBA8)
+  const fire=layer(2,filament,86016,gl.RGBA8)
+  const people=layer(3,gather,2048,gl.RGBA8)
+  texture(4,true)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,256,256,0,gl.RG,gl.UNSIGNED_BYTE,cloudNoise())
+  gl.blendFunc(gl.ONE,gl.ONE)
+  let width, height, seconds, crowded=false
+  function resizeField() {
+    // During tap storms, reduce only the shared light map. Keep every
+    // emitter, the fine shadow geometry and display-resolution pinpoints.
+    const budget=crowded?210000:625000
+    const coarse=Math.min(1.28,Math.sqrt(budget/(width*height)))
+    field.resize(width*coarse,height*coarse)
+  }
+  return {
+    resize(w,h) {
+      width=w; height=h
+      const d=Math.min(Math.max(1.2,devicePixelRatio||1,690/Math.min(innerWidth,innerHeight)),
+        Math.sqrt(2850000/(innerWidth*innerHeight)),4096/Math.max(innerWidth,innerHeight))
+      const x=canvas.width=Math.max(1,Math.round(innerWidth*d)), y=canvas.height=Math.max(1,Math.round(innerHeight*d))
+      const fine=Math.min(1.95,Math.sqrt(1870000/(w*h)))
+      soot.resize(w*fine,h*fine); resizeField(); fire.resize(x,y); people.resize(x,y)
+    },
+    person(x,y,r,red,green,blue,grey,level,pulse,reach,power) {
+      soot.add(x,y,r*1.94,1,0,1,0,0)
+      people.add(x,y,r*4.4,pulse,grey+red,grey+green,grey+blue,level)
+      // The neutral, barely visible resting colour never powers a light.
+      if(level>.003) field.add(x,y,reach,power,red,green,blue,r)
+    },
+    puff(x,y,r,opacity,mist) { soot.add(x,y,r*4.4,opacity,mist,0,0,0) },
+    beam(x,y,r,power,c) { if(power>.0009) field.add(x,y,r,power,c[0],c[1],c[2],0) },
+    line(x,y,u,v,r,c,power) { fire.add(x,y,u,v,c[0]*power,c[1]*power,c[2]*power,r) },
+    render(t,activeShells) {
+      seconds=t
+      // Hysteresis prevents reallocating on each of a series of taps.
+      if(!crowded && activeShells>=8 || crowded && activeShells<=5) {
+        crowded=!crowded
+        resizeField()
+      }
+      gl.enable(gl.BLEND); soot.render(); field.render(); fire.render(); people.render()
+      gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindVertexArray(null)
+      gl.viewport(0,0,canvas.width,canvas.height)
+      photo(); gl.drawArrays(gl.TRIANGLES,0,3)
+    }
+  }
+}
+
+// Two tileable value-noise bands: broad haze and fine turbulent detail.
+function cloudNoise() {
+  const data=new Float32Array(256*256*2)
+  for(let n=4;n<=256;n*=2) {
+    const lattice=Float32Array.from({length:n*n},()=>Math.random())
+    const value=(x,y)=>lattice[(y%n)*n+x%n]
+    const smooth=x=>x*x*(3-2*x)
+    for(let i=0;i<65536;i++) {
+      const u=(i%256)*n/256,v=(i>>8)*n/256,x=Math.floor(u),y=Math.floor(v)
+      const a=smooth(u-x),b=smooth(v-y)
+      const p=((1-a)*value(x,y)+a*value(x+1,y))*(1-b)+((1-a)*value(x,y+1)+a*value(x+1,y+1))*b
+      data[2*i]+=p*1.7/Math.sqrt(n)
+      if(n>=16) data[2*i+1]+=p*3.5/Math.sqrt(n)
+    }
+  }
+  return Uint8Array.from(data,v=>Math.min(255,Math.max(0,128+(v-1.25)*210)))
+}
+
+;(() => {
+  'use strict'
+  const canvas=document.querySelector('canvas')
+  const {sin,cos,exp,min,max,sqrt,PI}=Math, tau=2*PI
+  const unit=x=>min(1,max(0,x))
+  const smooth=x=>unit(x)**2*(3-2*unit(x))
+  function generator(s) {
+    return () => { s=(Math.imul(s,1664525)+1013904223)>>>0; return s/4294967296 }
+  }
+  let light
+  try { light=lightplay(canvas) } catch(error) {
+    console.error(error)
+    document.body.textContent='Enable hardware acceleration to view the fireworks.'
+    return
+  }
+  let {beam,puff,line}=light
+  let W, scale, typeScale, time=0, next=.68, sequence=0, last=0
+  const H=800, base=818, shells=[], waves=[], rnd=generator(761920)
+
+  // Original outlines are used exactly once, to place the home positions.
+  // Neither the display pass nor the shadow pass ever sees a solid glyph.
+  function neighbours() {
+    const two=new Path2D(`M3 42 C3 18 24 0 56 0 C87 0 108 15 108 43
+      C108 76 72 91 41 116 L27 128 L77 128 Q98 128 103 107 L112 108
+      L106 155 L0 155 L0 144 C16 121 51 92 65 72 C75 58 76 44 74 31
+      C72 16 63 10 51 10 Q28 10 22 28 C44 28 44 61 22 61 C11 61 3 55 3 42Z`)
+    const zero=new Path2D(`M60 -1 C99 -1 119 35 119 78 C119 121 98 157 60 157
+      C21 157 1 124 1 78 C1 33 23 -1 60 -1Z M60 10 C40 10 35 37 35 78
+      C35 120 40 146 60 146 C79 146 85 120 85 78 C85 37 79 10 60 10Z`)
+    const seven=new Path2D(`M5 2 H113 V11 C90 48 69 98 65 138 C62 167 26 162 29 137
+      C33 108 68 64 87 30 H37 Q16 30 10 51 H0 Z`)
+    const g=document.createElement('canvas').getContext('2d')
+    const random=generator(2027), points=[], groups=[]
+    for(const [path,start] of [[two,0],[zero,123],[two,255],[seven,380]]) {
+      const group=[], grid=new Map()
+      for(let row=0; row<38; row++) for(let col=0; col<26; col++) {
+        const x=(col+(row%2)*.5)*5.35+random()*1.25-.62, y=row*4.64+random()*1.25-.62
+        if(!g.isPointInPath(path,x,y,'evenodd')) continue
+        const p={x:x+start-246.5,y:y-78,angle:random()*tau,pace:.7+random()*.9,
+          size:1.55+random()*.97,loose:random()**3,id:points.length,links:[]}
+        for(let j=-1;j<=1;j++) for(let i=-1;i<=0;i++) {
+          const q=grid.get((row+i)*100+col+j)
+          if(q&&Math.hypot(p.x-q.x,p.y-q.y)<8.6) link(p,q)
+        }
+        grid.set(row*100+col,p); group.push(p); points.push(p)
+      }
+      groups.push(group)
+    }
+    function link(p,q) {
+      const cost=Math.hypot(p.x-q.x,p.y-q.y)*(1+.12*random())
+      p.links.push([q,cost]); q.links.push([p,cost])
+    }
+    // Hand the signal across each gap at the nearest pair of neighbours.
+    for(let i=1;i<4;i++) {
+      let best=Infinity, a, b
+      for(const p of groups[i-1]) for(const q of groups[i]) {
+        const d=(p.x-q.x)**2+(p.y-q.y)**2
+        if(d<best) { best=d; a=p; b=q }
+      }
+      link(a,b)
+    }
+    return points
+  }
+  const crowd=neighbours()
+
+  const memory=10.4
+  function illuminate(s) {
+    // Measure the patch in lettering units, independent of aspect ratio.
+    const originX=(s.x-W*.5)/typeScale,originY=(s.y-H*.5)/typeScale
+    const radius=95+16*unit((s.r/scale-90)/100)
+    const range=new Float32Array(crowd.length)
+    let source,nearest=radius
+    for(const p of crowd) {
+      const d=range[p.id]=Math.hypot(originX-p.x,originY-p.y)
+      if(d<nearest) { nearest=d; source=p }
+    }
+    if(!source) return
+    // The ripple has a limited path length AND distance from the blast.
+    const path=new Float32Array(crowd.length).fill(Infinity)
+    const queue=[source]; path[source.id]=0
+    for(let i=0;i<queue.length;i++) {
+      const p=queue[i]
+      for(const [q,d] of p.links) {
+        const travel=path[p.id]+d
+        if(travel>=radius+12||range[q.id]>=radius+12||travel>=path[q.id]-.001) continue
+        path[q.id]=travel; queue.push(q)
+      }
+    }
+    const strength=new Float32Array(crowd.length),delay=new Float32Array(crowd.length)
+    for(const p of crowd) {
+      const i=p.id,d=range[i]
+      if(d>=radius+12) continue
+      const direct=smooth((radius-d)/(radius*.78))
+      const ripple=smooth((radius+12-d)/62)*smooth((radius+12-path[i])/73)
+      strength[i]=max(direct,.54*ripple*smooth((radius-nearest)/52))
+      delay[i]=min(path[i],d-nearest+30)/302
+    }
+    if(waves.length>=24) waves.shift()
+    waves.push({strength,delay,originX,originY,start:s.birth,hue:s.hue})
+  }
+  function ignite(s) {
+    illuminate(s)
+    // A second front reaches the resting embers of older flights.
+    for(const old of shells) {
+      if(old.birth>=s.birth) continue
+      for(const p of old.stars) {
+        const since=s.birth-old.birth-p.die
+        if(since<0||since>p.after||s.birth-p.wake<.52) continue
+        const [gx,gy]=ghost(old,p,since,s.birth)
+        const d=Math.hypot(gx-s.x,gy-s.y)/s.r
+        if(d>2.65) continue
+        p.wake=s.birth+.12+d*.32
+        p.charge=(1-d/2.65)**.58
+        p.after=min(10,p.after+.94*p.charge)
+      }
+    }
+  }
+  function community() {
+    while(waves.length && time-waves[0].start>memory+.5) waves.shift()
+    for(const p of crowd) {
+      const drift=time*p.pace+p.angle
+      let x=p.x+.85*sin(drift), y=p.y+.85*cos(drift*1.11)
+      const rest=.061+.016*sin(drift)
+      let r=0, g=0, b=0, total=0, hot=0
+      for(const w of waves) {
+        const reach=w.strength[p.id]
+        if(!reach) continue
+        const t=time-w.start-w.delay[p.id]
+        if(t<0||t>memory) continue
+        const front=smooth(t/.076), crest=front*exp(-5.4*t)
+        const ember=front*exp(-.052*t)*smooth((memory-t)/5.75)
+        // Squared weights preserve a strong local colour when several
+        // weaker patches approach from the edges of neighbouring bursts.
+        const energy=(reach*(.91*crest+ember))**2
+        hot=max(hot,crest*reach)
+        r+=energy*w.hue[0]; g+=energy*w.hue[1]; b+=energy*w.hue[2]
+        total+=energy
+        if(t>=1.82) continue
+        const dx=p.x-w.originX,dy=p.y-w.originY
+        const d2=dx*dx+dy*dy
+        const kick=t*9*exp(-4.2*t-d2/18600)*sqrt(reach)*(2.1+41*p.loose)*smooth(1.82-t)
+        const inv=1/sqrt(60+d2)
+        x+=kick*(dx*inv+.59*sin(drift)); y+=kick*(dy*inv+.61*cos(drift))
+      }
+      const sx=W*.5+x*typeScale, sy=H*.5+y*typeScale
+      // Mix wave colours by energy before limiting their shared brightness.
+      // Thus equal blue and pink waves meet in violet instead of clipping white.
+      const level=1-exp(-sqrt(total)*2.12), gain=1.18*level/max(.000001,total)
+      const grey=rest*(1-level), pulse=hot*(.88+.28*cos(21*time+p.angle))
+      // Most rays reach only a few neighbours. Freer sparks and the front
+      // of a ripple reach farther, with the same hue and decay as the core.
+      const flare=p.loose**4
+      const reach=typeScale*(17+22*p.loose+19*flare+9*pulse)*(.81+.19*level)
+      const power=(.044+.032*p.loose+.055*flare+.054*pulse)*(.91+.09*sin(drift*2.7))
+      light.person(sx,sy,p.size*typeScale,r*gain,g*gain,b*gain,grey,level,pulse,reach,power)
+    }
+  }
+
+  // One hue per shell, including its ascent, inner stars and lingering soot.
+  const white=[1,1,1]
+  const colors=['#FF405C','#FF873D','#FFD84D','#A8F545','#38F5AE',
+                '#32DFFF','#5271FF','#A855F7','#FF47B5'].map(hex=>
+    [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255))
+  // Manual launches and the idle score share the same contrasting pairs.
+  const order=[6,8,4,0,5,1,7,3,8,5,2,7,4,0,6,3,7,2]
+  let colorIndex=0
+  function launch(u,v,radius,style) {
+    const r=radius*scale
+    const x=u*W, y=v*H, random=generator((rnd()*4294967296)>>>0)
+    const flight=.20+.00078*(base-y)
+    const hue=colors[order[colorIndex++%order.length]]
+    const shell={x,y,r,birth:time+flight,flight,stars:[],hue,tip:hue.map(c=>.65+.35*c),
+      start:max(6,min(W-6,x+(random()-.5)*scale*249)),bend:(random()-.5)*41*scale}
+    const count=Math.floor((style===0?102:style===1?73:122)*sqrt(radius/160))
+    const offset=random()*tau, shear=random()*.10-.05
+    for(let j=0;j<count;j++) {
+      const inner=j>=count*.74
+      const a=offset+2.39996323*j+(random()-.5)*.045
+      const z=inner?.18+random()*.40:style===0?.73+.28*random():style===1?.54+.54*random():.91+.11*random()
+      const weight=random(), leader=j===0||j===4||j===13, pilot=j===0
+      const life=(style===1?1.45:1.19)+random()*(style===1?1.08:.93)+(leader?.42:0)
+      const die=life*(inner?.79:1)
+      const drop=style===1?33:style===2?11:17
+      shell.stars.push({
+        dx:r*z*(cos(a)+shear*sin(a)),dy:r*z*sin(a)*(style===1?.91:1),
+        curl:r*(random()-.5)*(style===1?.28:.12), fall:(drop+random()*8)*scale,
+        shake:random()*16,die,leader,pilot,
+        hot:random()<.16, weight, duration:style===1?1.06:style===2?.59:.77,
+        width:(.32+weight*.52)*(leader?1.45:1)*sqrt(scale),
+        after:4.7+random()*4.1, size:(.78+random()**2*3.54)*scale,
+        axis:random()*tau, count:10+Math.floor(random()*9),wake:-Infinity,charge:0
+      })
+    }
+    if(shells.length>=21) shells.shift()
+    shells.push(shell)
+  }
+
+  function climb(shell,t) {
+    const {x,y,start,bend,flight,hue}=shell
+    const ax=u=>start+(x-start)*u+bend*sin(u*PI)+.81*sin(u*19)*sin(u*PI)
+    const ay=u=>base-(base-y)*u*(1.59-.59*u)
+    const fade=unit(1-t/.68)
+    if(fade<=0) return
+    const h=min(1,1+t/flight), mx=ax(h),my=ay(h)
+    if(t<0) {
+      beam(mx,my,371*scale,.39,hue); beam(mx,my,51*scale,.41,hue)
+      line(mx,my,ax(max(0,h-.021)),ay(max(0,h-.021)),1.54,white,1.83)
+    }
+    let x0=mx,y0=my
+    for(let i=1;i<=53;i++) {
+      const a=i/53, u=h-a*.53/flight
+      if(u<=0) break
+      const x1=ax(u),y1=ay(u)
+      line(x0,y0,x1,y1,(1.27-a)*sqrt(scale),hue,fade*(1-a)**2)
+      x0=x1; y0=y1
+    }
+    for(let i=1;i<126;i++) {
+      const u=i/126, age=(1-u)*flight+t
+      if(age<=0||age>.64) continue
+      const w=1-age/.64, px=ax(u)+sin(i*91.152)*age*13,py=ay(u)+age*age*42
+      line(px,py,px,py+.7,w*.79,hue,w*(.8+.6*sin(i*18+time*24)))
+    }
+  }
+
+  // Sparks are analytic so their tails remain continuous at any frame rate.
+  // At burnout the same endpoint is carried by a slower, curling air current.
+  function ghost(s,p,age,at) {
+    const f=1-exp(-p.die*1.93)
+    const sx=s.x+p.dx*f+p.curl*p.die*p.die*.36, sy=s.y+p.dy*f+p.fall*p.die*p.die
+    const drift=p.axis+at*.34+sx*.015
+    return [sx+scale*age*(6.3+3.1*sin(drift)+3*sin(sy*.031+age*.25)),
+            sy+scale*age*(4.4+3.7*cos(drift)-.86*age),drift]
+  }
+  function burst(s,t) {
+    const {x,y,stars,r,hue,tip}=s
+    const flare=exp(-t*4.9)
+    if(t<2.25) beam(x,y,r*2.72,1.14*flare+.035*unit(1-t/2.25),hue)
+    if(t<.46) {
+      beam(x,y,r*.58,flare*.53,hue)
+      line(x,y,x,y,1+r*.032*flare,white,flare*2.3)
+    }
+    for(let i=0;i<stars.length;i++) {
+      const p=stars[i], age=t-p.die
+      if(age>p.after) continue
+      if(age>=0) {
+        const u=age/p.after, alive=time-p.wake
+        const [gx,gy,drift]=ghost(s,p,age,time)
+        const spread=smooth(age*2.65), fade=smooth(1.7*(1-u))
+        const wake=alive>0&&alive<1.6 ? p.charge*smooth(alive/.09)*exp(-2.2*alive) : 0
+        const amount=spread*fade*(1-smooth(wake*2.8))
+        const radius=p.size*(.45+.55*spread+.39*u)
+        if(wake>.025) {
+          const relit=wake*fade*(.95+.23*sin(p.axis+time*17))
+          beam(gx,gy,(i%8===0?122:39)*scale,.125*relit,hue)
+          line(gx,gy,gx,gy,1.1+radius*.53,hue,relit*2.6)
+        }
+        puff(gx,gy,radius,amount*.91,amount*.57)
+        puff(gx+radius*1.52*cos(drift),gy+radius*1.2*sin(drift),radius*.54,amount*.86,amount*.32)
+        puff(gx+radius*2.5*sin(drift+.4),gy+radius*2*cos(drift),radius*.31,amount*.95,amount*.19)
+        continue
+      }
+      const f=1-exp(-t*1.93)
+      const sx=x+p.dx*f+p.curl*t*t*.36, sy=y+p.dy*f+p.fall*t*t
+      const life=t/p.die, fuel=smooth((1-life)*3.35)
+      const shimmer=sin(p.shake+t*24)*sin(11*t-i*22)
+      const shine=fuel*(.8+.2*p.weight+shimmer*(.11+life*.35))
+      const throwLight=p.pilot?r*2.6:p.leader?r*1.48:i%7===0?r*.49:r*.21
+      const power=p.pilot?.44:p.leader?.161:i%7===0?.054:.037
+      beam(sx,sy,throwLight,power*shine*(.68+.32*smooth(t*4)),hue)
+      let x0=sx,y0=sy
+      const length=min(t,p.duration*(1.18-.48*life))
+      for(let j=1;j<=9;j++) {
+        const off=j/9, b=t-length*off, w=1-exp(-b*1.93)
+        const x1=x+p.dx*w+p.curl*b*b*.36,y1=y+p.dy*w+p.fall*b*b
+        const strength=(1.03-off)**1.15*(1.17+.26*sin(i*7+j*11))
+        line(x0,y0,x1,y1,p.width*(1-off*.6),hue,shine*strength)
+        x0=x1; y0=y1
+      }
+      const hot=shine*(p.leader?2.45:1.71)
+      line(sx,sy,sx,sy,p.width*1.68,tip,hot)
+      if(p.leader) {
+        line(sx-3,sy,sx+3,sy,.43,white,shine*.92)
+        line(sx,sy-2.4,sx,sy+2.4,.46,white,shine*.86)
+      }
+      // Small, separately cooling fragments shed by the burning stars.
+      for(let j=0;j<p.count;j++) {
+        const h=(j+.37)/p.count, dt=t-h*p.die
+        if(dt<0||dt>.78) continue
+        const u=t-dt*(.69+.22*sin(j*91+i)),w=1-exp(-u*1.93)
+        const px=x+p.dx*w+p.curl*u*u*.36+sin(p.shake+j*5)*dt*13
+        const py=y+p.dy*w+p.fall*u*u+dt*dt*18*scale
+        const spark=(.76+.55*sin(35*dt+i*8))*(1-dt/.78)*fuel
+        line(px,py,px,py+.34,.81*sqrt(scale),p.hot?tip:hue,spark)
+      }
+    }
+  }
+
+  let lastWidth=0,lastHeight=0
+  function resize() {
+    if(!innerWidth||!innerHeight||(lastWidth===innerWidth&&lastHeight===innerHeight)) return
+    lastWidth=innerWidth; lastHeight=innerHeight
+    const oldW=W,oldScale=scale
+    W=H*innerWidth/innerHeight
+    scale=min(1.07,.46+W/1640,W/525)
+    typeScale=min(1.73,W*(.735+.085*smooth((H-W)/300))/493)
+    light.resize(W,H)
+    if(!oldW) { resume(); return }
+    const k=scale/oldScale
+    for(const s of shells) {
+      s.x*=W/oldW; s.start*=W/oldW; s.bend*=k; s.r*=k
+      for(const p of s.stars) {
+        p.dx*=k; p.dy*=k; p.fall*=k; p.curl*=k; p.size*=k; p.width*=sqrt(k)
+      }
+    }
+  }
+  function score() {
+    // Visit different ends of different strokes. Anchor the score to the
+    // lettering, so portrait and landscape accumulate the same patches.
+    const part=sequence++%10
+    const x=[-191,185,-63,62,202,-193,60,-66,-119,113][part]+(rnd()-.5)*22
+    const y=[-83,63,61,-78,-72,62,68,-65,-11,19][part]+(rnd()-.5)*16
+    const u=.5+x*typeScale/W, v=.5+y*typeScale/H
+    launch(u,v,part>7?92+rnd()*35:135+rnd()*38,part%3)
+    next=time+[.77,.68,.94,.71,.83,.68,.62,1.69,.75,1.75][part]
+  }
+  function aim(u,v) {
+    const y=max(.045,min(.95,v))
+    launch(u,y,139+rnd()*53,Math.floor(rnd()*3))
+    // Allow a full decay cycle after the last tap before resuming the show.
+    next=time+memory+1.85
+  }
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.button===0) aim(e.clientX/innerWidth,e.clientY/innerHeight)
+  })
+  window.addEventListener('keydown',e=>{
+    if(e.code==='Space'&&!e.repeat&&W) {
+      e.preventDefault()
+      aim(.5+(rnd()-.5)*456*typeScale/W,.5+(rnd()-.5)*162*typeScale/H)
+    }
+  })
+  window.addEventListener('resize',resize)
+  let animation, lost=false
+  function resume() {
+    last=0; cancelAnimationFrame(animation)
+    if(!document.hidden&&!lost&&W) animation=requestAnimationFrame(frame)
+  }
+  document.addEventListener('visibilitychange',resume)
+  canvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault(); lost=true; cancelAnimationFrame(animation)
+  })
+  canvas.addEventListener('webglcontextrestored',()=>{
+    light=lightplay(canvas); ({beam,puff,line}=light)
+    lost=false; lastWidth=0; resize(); resume()
+  })
+  function frame(now) {
+    if(last) time+=max(0,min(.055,(now-last)*.001))
+    last=now
+    if(time>=next) score()
+    while(shells.length&&time-shells[0].birth>13) shells.shift()
+    let activeShells=0
+    for(const shell of shells) {
+      const t=time-shell.birth
+      if(t<2.8) activeShells++
+      if(t<.68) climb(shell,t)
+      if(t>=0) {
+        if(!shell.lit) { shell.lit=true; ignite(shell) }
+        burst(shell,t)
+      }
+    }
+    community()
+    light.render(time,activeShells)
+    animation=requestAnimationFrame(frame)
+  }
+  resize()
+})()
+</script>
+</body>
+</html>
